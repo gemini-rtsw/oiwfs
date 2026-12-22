@@ -17,6 +17,37 @@ include $(EPICS_BASE)/dbd/geminiBancommDevLIBOBJS
 include $(EPICS_BASE)/dbd/geminiSoftDevLIBOBJS
 include $(EPICS_BASE)/dbd/geminiDrvLIBOBJS
 
+# REL-2293: New Year fix for the Bancomm year monitor (bcYearMonitor).
+#
+# bcYearMonitor first sleeps until xx:30 with
+#     taskDelay(sysClkRateGet() * 60 * (30 - tm_min))
+# which is negative when the IOC boots at minute 30-59. taskDelay() takes it
+# as ~2^32 ticks (248 days at 200 Hz, 2.3 years at 60 Hz), so the hourly loop
+# never runs and the Bancomm year is not updated at New Year: the IOC's
+# timestamps stay in the old year until it is rebooted at minute 00-29.
+#
+# The GEM8.4 object is a gcc 2.7.2 build from the Solaris era. Our toolchain
+# cannot rebuild it identically, so the prebuilt object is patched instead.
+# The change is one byte, the immediate of `subfic r9,r11,30` at
+# bcYearMonitor+0x16c: 30 becomes 90. The first sleep is then 31-90 minutes,
+# still ending at an xx:30, and is never negative. Source equivalent:
+#     taskDelay(sysClkRateGet() * 60 * (90 - tm_min))
+# Both checksums are checked, so a different base object fails the build
+# instead of being patched blindly. It replaces the base object in place in
+# LIBOBJS (it is linked last), so gemini.Support changes by that byte only.
+# Drop this when gem-epics3134gem84 ships the fixed object.
+BC635_BASE = $(EPICS_BASE_BIN)/drvBc635.o
+BC635_FIXED = drvBc635_REL2293.o
+LIBOBJS := $(patsubst $(BC635_BASE),$(BC635_FIXED),$(LIBOBJS))
+
+$(BC635_FIXED): $(BC635_BASE)
+	echo "40aa4133c35103156c31145d771b2c6f  $<" | md5sum -c --quiet
+	cp $< $@.tmp
+	chmod u+w $@.tmp
+	printf '\132' | dd of=$@.tmp bs=1 seek=8779 conv=notrunc status=none
+	echo "2103694ced10252677bd3b1b377d05ac  $@.tmp" | md5sum -c --quiet
+	mv $@.tmp $@
+
 DBDINSTALL = gemini$(APPLIC_DBNAME).dbd
 
 LIBNAME = gemini$(APPLIC_DBNAME).Support
