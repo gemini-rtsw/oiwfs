@@ -1038,7 +1038,11 @@ int bcYearMonitor
 	}
     } while ((status != 0) || year < 1994 || year > 2049);
 
-    taskDelay(sysClkRateGet() * 60 * (30 - gtime->tm_min));	/* Wait for xx:30 */
+    /* Wait for an xx:30. (30 - tm_min) went negative for a boot in the second
+     * half of an hour; taskDelay() then sleeps ~2^32 ticks (years) and the
+     * year is never updated at New Year (REL-2293). 90 - tm_min is 31..90
+     * minutes and still lands on xx:30. */
+    taskDelay(sysClkRateGet() * 60 * (90 - gtime->tm_min));
 
     while (1) {				/* Now loop forever */
 	status = NTPgetTime(&gtime);
