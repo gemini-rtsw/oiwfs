@@ -17,6 +17,31 @@ include $(EPICS_BASE)/dbd/geminiBancommDevLIBOBJS
 include $(EPICS_BASE)/dbd/geminiSoftDevLIBOBJS
 include $(EPICS_BASE)/dbd/geminiDrvLIBOBJS
 
+# REL-2293: the Bancomm driver is built here from source (drvBc635.c,
+# bc635.h) instead of linking GEM8.4's prebuilt base/bin/ppc604/drvBc635.o.
+#
+# The source is GEM8.4's own, src/gemini/drv/old/drvBc635.c (CVS 1.1,
+# 2001-07-10), copied from polaris:/usr/software/dev/packages/epics/
+# epics3.13.4GEM8.4. Its build output there is byte-identical to the object
+# production links. It is in no other repo or package.
+#
+# One change from that source, in bcYearMonitor: the first sleep,
+# taskDelay(sysClkRateGet()*60*(30 - tm_min)), is negative for a boot at
+# minute 30-59; taskDelay() then sleeps ~2^32 ticks (248 days at 200 Hz), the
+# hourly year update never runs, and at New Year the Bancomm time goes back
+# to day 1 of the old year until a reboot at minute 00-29. It now waits
+# (90 - tm_min) minutes: 31-90, still ending at an xx:30.
+#
+# Same settings as GEM8.4's build of it (drv/old/Makefile.Vx): traditional
+# C, -g without optimisation, -fshared-data -fvolatile. The compiler is our
+# gcc 2.96 rather than production's gcc 2.7.2, so the object is equivalent,
+# not byte-identical: same symbols and data layout, different code. The
+# object replaces the base one in place in LIBOBJS (it is linked last).
+LIBOBJS := $(patsubst $(EPICS_BASE_BIN)/drvBc635.o,drvBc635.o,$(LIBOBJS))
+drvBc635.o: CMPLR = TRAD
+drvBc635.o: VX_OPT = NO
+drvBc635.o: USR_CFLAGS += -fshared-data -fvolatile
+
 DBDINSTALL = gemini$(APPLIC_DBNAME).dbd
 
 LIBNAME = gemini$(APPLIC_DBNAME).Support
